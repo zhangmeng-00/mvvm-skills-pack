@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "BaseModel.h"
 
@@ -13,6 +13,11 @@
  * QTimer 驱动，每个 tick 计算 y = A * sin(2π*f*t + φ)
  * Publish sine/point 采样点
  * 订阅 sine/cmd/* 指令调整参数
+ *
+ * 分层（write-model）：
+ *   - SetupSubscriptions() 只做 Subscribe(...) 和 RegisterHandlers({...})；
+ *   - RegisterHandlers 的 lambda 只转发到私有 handler 函数；
+ *   - 业务逻辑放在私有 handler；日志扩展按需显式注入。
  */
 class SineModel : public BaseModel {
     Q_OBJECT
@@ -34,12 +39,19 @@ private:
     void stopTimer();
     void onTimerTick();
 
+    // ===== 命令 handler（tag -> 私有成员函数） =====
+    void handleStartCommand(const QVariant& value);
+    void handleStopCommand(const QVariant& value);
+    void handlePauseCommand(const QVariant& value);
+    void handleFrequencyCommand(const QVariant& value);
+    void handleAmplitudeCommand(const QVariant& value);
+    void handlePhaseCommand(const QVariant& value);
+
     // 成员变量
-    double m_frequency   = 100.0;  // Hz
+    double m_frequency   = 1.0;  // Hz
     double m_amplitude   = 1.0;
     double m_phase       = 0.0;    // degrees
-    int    m_sampleCount = 100;
-    int    m_intervalMs  = 200;     // ~60 fps
+    int    m_intervalMs  = 50;      // 20 Hz 采样，默认 1 Hz 波形每周期 20 点
     bool   m_running     = false;
     bool   m_paused      = false;
     double m_currentT    = 0.0;    // seconds

@@ -1,4 +1,4 @@
-﻿#include "BaseModel.h"
+#include "BaseModel.h"
 
 #include <QMetaObject>
 #include <QDebug>
@@ -23,22 +23,27 @@ void BaseModel::RegisterHandlers(
 
 void BaseModel::Enqueue(const QString& tag, const QVariant& value)
 {
+    if (m_shuttingDown.load()) {
+        return;
+    }
     {
         QMutexLocker lock(&m_queueMutex);
         m_queue.append({tag, value});
     }
 
     // 如果 drain 还未排期，通过 QueuedConnection 调度一次
-    // 使用 atomic flag 避免竞态
-    if (!m_drainScheduled) {
-        m_drainScheduled = true;
-        QMetaObject::invokeMethod(
+    // m_drainScheduled 为原子标志，锁外读改写安全（防止多线程同时排期重复 Drain）
+    if (!m_drainScheduled.exchange(true)) {
+        const bool scheduled = QMetaObject::invokeMethod(
             this,
             [this]() {
                 m_drainScheduled = false;
                 Drain();
             },
             Qt::QueuedConnection);
+        if (!scheduled) {
+            m_drainScheduled.store(false);
+        }
     }
 }
 

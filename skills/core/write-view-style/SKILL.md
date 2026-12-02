@@ -1,4 +1,4 @@
-﻿﻿---
+---
 name: write-view-style
 description: "Use when writing or improving Qt QWidget/View QSS from a reference image, screenshot, UI style brief, ui-ux-pro-max, or design-taste-frontend output; creates scoped .qss for objectName and widget interaction states."
 ---
@@ -36,6 +36,7 @@ description: "Use when writing or improving Qt QWidget/View QSS from a reference
 - 不照搬 Web CSS；只使用 Qt QSS 支持的属性和选择器。
 - 控件高度、内边距、字体、边框、颜色要统一。
 - 样式命名应服务可维护性，建议 View 中为关键控件设置稳定 `objectName`。
+- 样式不得定义 EventIds 或业务事件行为：事件标识与事件处理归 View/ViewModel（EventIds 契约 + BaseViewModel 虚方法），样式层不参与。
 
 ## 输出契约
 
@@ -75,9 +76,18 @@ description: "Use when writing or improving Qt QWidget/View QSS from a reference
 ## View 调用示例
 
 ```cpp
-auto* view = new MainView();
-view->setObjectName("MainView");
-view->setStyleSheetPath(":/styles/main.qss");
+#include <QFile>
+#include <QWidget>
+
+/* 在窗口显示前加载资源中的 QSS；读取失败时保留当前样式。 */
+bool applyMainStyle(QWidget& view)
+{
+    QFile sheet(QStringLiteral(":/styles/main.qss"));
+    if (!sheet.open(QIODevice::ReadOnly)) return false;
+    view.setObjectName(QStringLiteral("MainView"));
+    view.setStyleSheet(QString::fromUtf8(sheet.readAll()));
+    return true;
+}
 ```
 
 ## 不负责

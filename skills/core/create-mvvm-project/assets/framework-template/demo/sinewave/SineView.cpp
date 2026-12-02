@@ -1,7 +1,6 @@
-﻿#include "SineView.h"
+#include "SineView.h"
 #include "SineViewModel.h"
-#include "LogListView.h"
-#include "LogListViewModel.h"
+#include "SineViewEventIds.h"
 #include "Binding.h"
 #include "AppContext.h"
 
@@ -14,11 +13,11 @@
 #include <QVBoxLayout>
 #include <QGroupBox>
 #include <QDebug>
+#include <QSignalBlocker>
 
 SineView::SineView(QWidget* parent)
     : QWidget(parent)
     , m_viewModel(new SineViewModel(this))
-    , m_logListView(new LogListView(this))
 {
     setupUI();
     setupChart();
@@ -26,16 +25,12 @@ SineView::SineView(QWidget* parent)
     setupBindings();
     setupConnections();
 
-    // 将 ViewModel 和 LogListViewModel 注册到 Mediator
+    // 将 ViewModel 注册到 Mediator
     AppContext::instance().ConnectObserve(m_viewModel);
-
-    // LogListView 内部的 viewModel 也需要注册
-    if (auto* logVM = m_logListView->viewModel()) {
-        auto* obs = dynamic_cast<Observe*>(logVM);
-        if (obs) {
-            AppContext::instance().ConnectObserve(obs);
-        }
-    }
+    /* 仅注销自建 VM。若 VM 先被释放，Qt 自动移除这个连接。 */
+    connect(this, &QObject::destroyed, m_viewModel, [vm = m_viewModel]() {
+        AppContext::instance().DisconnectObserve(vm);
+    });
 
     // 推送默认参数
     m_viewModel->publishDefaults();
@@ -55,9 +50,13 @@ void SineView::setupUI()
     auto* topBar = new QHBoxLayout();
 
     m_startBtn = new QPushButton(QStringLiteral("启动"));
+    m_startBtn->setObjectName(QStringLiteral("startButton"));
     m_pauseBtn = new QPushButton(QStringLiteral("暂停"));
+    m_pauseBtn->setObjectName(QStringLiteral("pauseButton"));
     m_stopBtn  = new QPushButton(QStringLiteral("停止"));
+    m_stopBtn->setObjectName(QStringLiteral("stopButton"));
     m_statusLabel = new QLabel(QStringLiteral("● stopped"));
+    m_statusLabel->setObjectName(QStringLiteral("statusLabel"));
 
     m_startBtn->setMinimumWidth(80);
     m_pauseBtn->setMinimumWidth(80);
@@ -89,8 +88,8 @@ void SineView::setupUI()
     controlsLayout->addWidget(new QLabel(QStringLiteral("频率 (Hz):")));
     m_freqSlider = new QSlider(Qt::Horizontal);
     m_freqSlider->setRange(1, 1000);
-    m_freqSlider->setValue(100);
-    m_freqLabel = new QLabel(QStringLiteral("100"));
+    m_freqSlider->setValue(1);
+    m_freqLabel = new QLabel(QStringLiteral("1"));
     auto* freqRow = new QHBoxLayout();
     freqRow->addWidget(m_freqSlider, 1);
     freqRow->addWidget(m_freqLabel);
@@ -119,8 +118,9 @@ void SineView::setupUI()
     controlsLayout->addLayout(phaseRow);
 
     // 采样点数
-    controlsLayout->addWidget(new QLabel(QStringLiteral("采样点数:")));
+    controlsLayout->addWidget(new QLabel(QStringLiteral("显示缓冲点数:")));
     m_sampleSlider = new QSlider(Qt::Horizontal);
+    m_sampleSlider->setObjectName(QStringLiteral("sampleSlider"));
     m_sampleSlider->setRange(10, 500);
     m_sampleSlider->setValue(100);
     m_sampleLabel = new QLabel(QStringLiteral("100"));
@@ -132,11 +132,6 @@ void SineView::setupUI()
     controlsLayout->addStretch();
     middleLayout->addWidget(controlsGroup, 1);
     mainLayout->addLayout(middleLayout, 1);
-
-    // ===== 底部日志列表 =====
-    auto* logLabel = new QLabel(QStringLiteral("实时日志:"));
-    mainLayout->addWidget(logLabel);
-    mainLayout->addWidget(m_logListView, 1);
 
     setWindowTitle(QStringLiteral("Sine Wave Demo"));
     resize(1000, 700);
@@ -168,46 +163,46 @@ void SineView::setupChart()
 
 void SineView::setupControls()
 {
-    // 滑块值变更 → 更新显示的 label + 触发 ViewModel
+    // 滑块值变更 → 更新显示的 label + 触发 ViewModel（senderId 使用单源常量）
     QObject::connect(m_freqSlider, &QSlider::valueChanged,
                      this, [this](int val) {
         m_freqLabel->setText(QString::number(val));
-        static_cast<BaseViewModel*>(m_viewModel)->onValueChangedDouble(static_cast<double>(val), "freqSlider");
+        static_cast<BaseViewModel*>(m_viewModel)->onValueChangedDouble(static_cast<double>(val), SineViewEventIds::FrequencySlider);
     });
 
     QObject::connect(m_ampSlider, &QSlider::valueChanged,
                      this, [this](int val) {
         double amp = val / 10.0;
         m_ampLabel->setText(QString::number(amp, 'f', 1));
-        static_cast<BaseViewModel*>(m_viewModel)->onValueChangedDouble(amp, "ampSlider");
+        static_cast<BaseViewModel*>(m_viewModel)->onValueChangedDouble(amp, SineViewEventIds::AmplitudeSlider);
     });
 
     QObject::connect(m_phaseSlider, &QSlider::valueChanged,
                      this, [this](int val) {
         m_phaseLabel->setText(QString::number(val));
-        static_cast<BaseViewModel*>(m_viewModel)->onValueChangedDouble(static_cast<double>(val), "phaseSlider");
+        static_cast<BaseViewModel*>(m_viewModel)->onValueChangedDouble(static_cast<double>(val), SineViewEventIds::PhaseSlider);
     });
 
     QObject::connect(m_sampleSlider, &QSlider::valueChanged,
                      this, [this](int val) {
         m_sampleLabel->setText(QString::number(val));
-        static_cast<BaseViewModel*>(m_viewModel)->onValueChanged(val, "sampleSlider");
+        static_cast<BaseViewModel*>(m_viewModel)->onValueChanged(val, SineViewEventIds::SampleCountSlider);
     });
 
     // 按钮 → ViewModel
     QObject::connect(m_startBtn, &QPushButton::clicked,
                      this, [this]() {
-        static_cast<BaseViewModel*>(m_viewModel)->onClicked("startBtn");
+        static_cast<BaseViewModel*>(m_viewModel)->onClicked(SineViewEventIds::StartButton);
     });
 
     QObject::connect(m_pauseBtn, &QPushButton::clicked,
                      this, [this]() {
-        static_cast<BaseViewModel*>(m_viewModel)->onClicked("pauseBtn");
+        static_cast<BaseViewModel*>(m_viewModel)->onClicked(SineViewEventIds::PauseButton);
     });
 
     QObject::connect(m_stopBtn, &QPushButton::clicked,
                      this, [this]() {
-        static_cast<BaseViewModel*>(m_viewModel)->onClicked("stopBtn");
+        static_cast<BaseViewModel*>(m_viewModel)->onClicked(SineViewEventIds::StopButton);
     });
 }
 
@@ -221,6 +216,16 @@ void SineView::setupBindings()
 
 void SineView::setupConnections()
 {
+    auto* vm = m_viewModel;
+    // 回显外部命令或另一视图的调整，避免滑块反向重发消息。
+    connect(vm, &SineViewModel::sampleCountChanged, this, [this, vm]() {
+        const QSignalBlocker blocker(m_sampleSlider);
+        m_sampleSlider->setValue(vm->sampleCount());
+        m_sampleLabel->setNum(vm->sampleCount());
+    });
+    connect(vm, &SineViewModel::statusChanged, this, [this, vm]() {
+        m_pauseBtn->setText(vm->status() == "paused" ? tr("继续") : tr("暂停"));
+    });
     // points 变更 → 重绘 chart
     QObject::connect(m_viewModel, &SineViewModel::pointsChanged,
                      this, &SineView::updateChartFromPoints);

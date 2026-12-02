@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "BaseViewModel.h"
 
@@ -15,6 +15,12 @@
  * 订阅 sine/point、sine/status
  * 暴露 Qt Property 给 View Binding
  * 接收 View 控件事件，Publish sine/cmd/* 指令
+ *
+ * 分层（write-viewmodel）：
+ *   - SetupSubscriptions() 声明订阅并注册 tag 到私有 handler 的映射；
+ *   - BaseViewModel 负责队列化和按 tag 分发；
+ *   - 业务逻辑（缓冲更新、状态转换）放在私有 handler；
+ *   - 事件通道重写 BaseViewModel 虚方法（onClicked 等），senderId 走 EventIds 单源。
  */
 class SineViewModel : public BaseViewModel {
     Q_OBJECT
@@ -56,24 +62,26 @@ signals:
 
 protected:
     void SetupSubscriptions() override;
-    void ObserveData(const QString& tag, const QVariant& value) override;
 
-    // ===== View 输入事件 =====
+    // ===== View 输入事件（重写 BaseViewModel 虚方法契约） =====
     void onClicked(const QString& senderId) override;
     void onValueChangedDouble(double value, const QString& senderId) override;
     void onValueChanged(int value, const QString& senderId) override;
 
 private:
+    // ===== 订阅 handler =====
+    void handlePoint(const QVariant& value);
+    void handleStatus(const QVariant& value);
+
     void updateStatus(const QString& newStatus);
     QVariantList bufferToVariantList() const;
 
     // 滑动窗口缓冲区
     QList<QPair<double, double>> m_buffer;
-    static const int MAX_BUFFER_SIZE = 500;
 
     // 参数镜像
     double m_amplitude = 1.0;
-    double m_frequency = 100.0;
+    double m_frequency = 1.0;
     double m_phase     = 0.0;
     int    m_sampleCount = 100;
 
