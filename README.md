@@ -316,22 +316,9 @@ ctest --test-dir Wave-build -C Debug --output-on-failure
 
 窗口中点击启动，观察状态和正弦曲线，再点击停止。维护模板时，在框架仓运行 scripts/verify_template_sync.py 核对两套 core/app；运行 scripts/verify_skill_templates.py --strict 检查文档片段，再从待分发目录重新生成两个工程验收。
 
-## 发布建议
+## 分发校验
 
-发布到 GitHub 时，建议仓库根目录直接使用本目录内容：
-
-```text
-README.md
-MANIFEST.md
-install/
-skills/
-```
-
-推荐在 release 中附带压缩包：
-
-```text
-dist/mvvm-skills-pack.zip
-```
+框架仓库随提交提供 dist/mvvm-skills-pack.zip。解压后根目录含 README.md、MANIFEST.md、install 和 skills。在独立分发仓下载相同版本时，可从固定提交页面下载源码 ZIP；进入其外层目录后使用同一安装命令。复核两个仓库时，以框架提交的 dist/mvvm-skills-pack tree 对比独立提交根 tree。
 
 ## 兼容性说明
 

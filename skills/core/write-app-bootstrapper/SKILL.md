@@ -19,7 +19,7 @@ description: "Use when writing or adjusting Qt MVVM application startup, compone
 - `InstallAll` 只在主线程、事件循环启动前调用；幂等（重复调用返回同一份 `CoreObjects`，不重复创建/订阅）。
 - `InstallAll` 使用 `AddComponent`，不做手动 `new + SetParentIfQObject + ConnectObserve` 三段式组装。
 - 检查 AddComponent 的返回值；失败时停止启动。多组件装配要逆序释放已经安装的组件。
-- 使用 RemoveComponent(component, beforeDestroy) 在停止投递后于组件所属线程清理资源；成功后才清空指针。
+- 使用 RemoveComponent(component, beforeDestroy) 在停止投递后于组件所属线程清理资源；成功后才清空指针。所属线程已停止时返回 false，Context 仍持有组件；在线程恢复并能处理事件后、Context 析构前重试。
 - `Shutdown` 必须清空 `CoreObjects` 指针和 `installedContext`，使正常关闭后可再次 `InstallAll(ctx)`。
 - `Shutdown` 不关闭 `AppContext` 或 Mediator 线程；Mediator 线程关闭由 `AppContext` 析构函数的私有流程负责。
 - `Bootstrap` 不创建 View/ViewModel。
